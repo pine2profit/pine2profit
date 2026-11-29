@@ -173,7 +173,7 @@ export function RunView() {
         </div>
         <aside className="side">
           {bars.length
-            ? <ChartPanelLoader timeframe={candles?.timeframe || h.timeframe} source={pine?.source ?? ''} rule={usable && pine?.rule ? pine.rule : ''} bars={bars} trades={trades} refs={refs} cycleStart={cycleStart} tvUrl={h.tvUrl || undefined} usable={usable} />
+            ? <ChartPanelLoader id={id} timeframe={candles?.timeframe || h.timeframe} source={pine?.source ?? ''} rule={usable && pine?.rule ? pine.rule : ''} bars={bars} trades={trades} refs={refs} cycleStart={cycleStart} tvUrl={h.tvUrl || undefined} usable={usable} />
             : <div className="chart-panel" id="chart"><div className="chart-bar"><span className="hint">{candles === undefined ? 'loading chart…' : 'no candles for this script'}</span></div><div className="chart-host" /></div>}
           {equity.length > 1 && Number.isFinite(cycleStart) && <EquityChart points={equity} cycleStart={cycleStart} />}
         </aside>
