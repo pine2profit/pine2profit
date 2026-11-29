@@ -11,8 +11,10 @@ import { RunCard } from './RunCard';
 const KINDS: readonly Kind[] = ['indicator', 'strategy'];
 const VERDICTS: readonly VerdictWord[] = ['YES', 'NO', 'UNKNOWN'];
 const VERDICT_ORDER: Record<VerdictWord, number> = { YES: 0, UNKNOWN: 1, NO: 2 };
-const SORT_KEYS = ['verdict', 'main', 'paper', 'expected', 'updated', 'title'] as const;
+const SORT_KEYS = ['updated', 'verdict', 'main', 'paper', 'expected', 'title'] as const;
 type SortKey = (typeof SORT_KEYS)[number];
+/** newest first: the default order of the list */
+const DEFAULT_SORT: SortKey = 'updated';
 const ASC_BY_DEFAULT: ReadonlySet<SortKey> = new Set<SortKey>(['verdict', 'title']);
 const defaultDir = (k: SortKey): 1 | -1 => (ASC_BY_DEFAULT.has(k) ? 1 : -1);
 const num = (v: number | null | undefined) => (v == null ? -Infinity : v);
@@ -30,7 +32,7 @@ function readFilters(sp: URLSearchParams): Filters {
   const kind = sp.get('kind') as Kind | null;
   const verdict = sp.get('verdict') as VerdictWord | null;
   const sort = sp.get('sort') as SortKey | null;
-  const sortKey: SortKey = sort && (SORT_KEYS as readonly string[]).includes(sort) ? sort : 'verdict';
+  const sortKey: SortKey = sort && (SORT_KEYS as readonly string[]).includes(sort) ? sort : DEFAULT_SORT;
   const dir = sp.get('dir');
   return {
     kind: kind && KINDS.includes(kind) ? kind : 'all',
@@ -46,7 +48,7 @@ function writeFilters(f: Filters) {
   if (f.kind !== 'all') p.set('kind', f.kind);
   if (f.verdict !== 'all') p.set('verdict', f.verdict);
   if (f.kind !== 'all' && f.sub !== 'all') p.set('sub', f.sub);
-  if (f.sort !== 'verdict') p.set('sort', f.sort);
+  if (f.sort !== DEFAULT_SORT) p.set('sort', f.sort);
   if (f.dir !== defaultDir(f.sort)) p.set('dir', f.dir === 1 ? 'asc' : 'desc');
   const q = p.toString();
   window.history.replaceState(window.history.state, '', q ? `?${q}` : window.location.pathname);
@@ -89,12 +91,14 @@ export function RunsList() {
   const inScope = useCallback((r: IndexRow) => (kind === 'all' || r.kind === kind) && (verdict === 'all' || r.verdict === verdict), [kind, verdict]);
 
   const shown = useMemo(() => {
+    // position in the index: a later line is a newer record, the tie-breaker for equal dates
+    const pos = new Map(all.map((r, i) => [r.id, i]));
     const rows = all.filter((r) => inScope(r) && (sub === 'all' || r.subcategory === sub));
     const cmp = (a: IndexRow, b: IndexRow) => {
       switch (sort) {
         case 'verdict': return VERDICT_ORDER[a.verdict] - VERDICT_ORDER[b.verdict] || num(b.main) - num(a.main);
         case 'title': return a.title.localeCompare(b.title);
-        case 'updated': return a.updated.localeCompare(b.updated);
+        case 'updated': return a.updated.localeCompare(b.updated) || (pos.get(a.id) ?? 0) - (pos.get(b.id) ?? 0);
         case 'expected': return num(a.expected?.[1]) - num(b.expected?.[1]);
         default: return num(a[sort]) - num(b[sort]);
       }
@@ -128,8 +132,8 @@ export function RunsList() {
           <option value="all">any verdict</option><option value="YES">YES</option><option value="NO">NO</option><option value="UNKNOWN">UNKNOWN</option>
         </select>
         <select className="pill-select dim" value={sort} onChange={(e) => update({ sort: e.target.value as SortKey })} aria-label="Sort">
-          <option value="verdict">sort: verdict</option><option value="main">sort: 12 months via alerts</option><option value="paper">sort: paper journal</option>
-          <option value="expected">sort: expected per month</option><option value="updated">sort: updated</option><option value="title">sort: name</option>
+          <option value="updated">sort: updated</option><option value="verdict">sort: verdict</option><option value="main">sort: 12 months via alerts</option>
+          <option value="paper">sort: paper journal</option><option value="expected">sort: expected per month</option><option value="title">sort: name</option>
         </select>
         <button className="pill-btn mono" onClick={() => update({ dir: dir === 1 ? -1 : 1 })} title="sort direction" aria-label="sort direction">{dir === 1 ? '↑' : '↓'}</button>
         <span className="count">{loading ? `loading… ${all.length}` : `${shown.length} of ${all.length}`}</span>
