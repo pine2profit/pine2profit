@@ -31,15 +31,17 @@ interface Props {
 
 /**
  * History is paged by Vela itself: the chart starts with the newest INITIAL bars and asks the local
- * provider for more only when it is needed — a click on a reference older than what is loaded, or the
- * buttons under the chart. Each deepening is `setMarket({ bars })`: Vela refetches the depth in chunks
- * and re-executes the scripts over it, in a Web Worker, so a year of 5-minute candles never blocks the
- * page and is only computed when someone actually asks to see it.
+ * provider for more only when it is needed — the view reaching the oldest loaded bar, a click on a
+ * reference older than what is loaded, or the "all" button. Each deepening is `setMarket({ bars })`:
+ * Vela refetches the depth in chunks and the scripts run again over it, in Web Workers, so a year of
+ * 5-minute candles never blocks the page and is only computed when someone actually asks to see it.
  */
 const INITIAL = 10_000;
 const PAGE = 10_000;
 /** bars loaded before a reference so the indicator has warm-up history and the jump has context */
 const CONTEXT = 2_000;
+/** the view is "at the edge" when its left end is this close (in bars) to the oldest loaded bar */
+const EDGE = 150;
 
 const TF_MS: Record<string, number> = { '1m': 60e3, '5m': 300e3, '15m': 900e3, '30m': 1800e3, '1h': 3600e3, '4h': 14400e3, '1D': 86400e3, D: 86400e3 };
 
@@ -144,7 +146,7 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
 
     const summary = () => {
       const refsNote = `${refsCovered()} of ${refs.length} agent references in the loaded history`;
-      const depthNote = depth < total ? ` · ${fmtN(depth)} of ${fmtN(total)} bars loaded, from ${fmtDay(oldestLoaded())}` : ` · all ${fmtN(total)} bars loaded`;
+      const depthNote = depth < total ? ` · ${fmtN(depth)} of ${fmtN(total)} bars loaded, from ${fmtDay(oldestLoaded())} — scroll left for more` : ` · all ${fmtN(total)} bars loaded`;
       return (usable && rule.trim()
         ? `${fmtN(trades.length)} rule trades in the journal · ${refsNote}`
         : `no trade rule — ${usable ? 'nothing to execute' : 'the signal is not tradeable (A2)'} · ${refsNote}`) + depthNote;
@@ -175,7 +177,7 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
       } catch { /* marks are optional */ }
     };
 
-    /** load history down to `wanted` bars (capped at the file); scripts re-execute over the new depth */
+    /** load history down to `wanted` bars (capped at the file); the scripts run again over the new depth; the view stays where it is */
     const deepen = async (wanted: number) => {
       const next = Math.min(total, Math.max(depth, wanted));
       if (!chart || next <= depth) return;
@@ -189,7 +191,9 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
         try {
           for (const h of handles) { try { h.remove(); } catch { /* ignore */ } }
           handles = [];
-          await chart.setMarket({ bars: next });
+          let visibleRange;
+          try { visibleRange = chart.getVisibleRange() ?? undefined; } catch { /* ignore */ }
+          await chart.setMarket({ bars: next, visibleRange });
           await chart.historyComplete();
           if (cancelled) return;
           await runScripts(next);
@@ -284,6 +288,13 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
       try { chart.marks.defineGroup({ id: 'agent', label: 'Agent references' }); } catch { /* ignore */ }
       decorate();
       try { chart.on('mark:click', ({ id: mid }: { id: string }) => { const r = refs[Number(String(mid).replace('ref-', ''))]; if (r) void goto(r); }); } catch { /* ignore */ }
+      // panning to the oldest loaded bar loads the next page of history
+      try {
+        chart.on('viewport:changed', ({ from }: { from: number; to: number }) => {
+          if (loading || depth >= total || !Number.isFinite(from)) return;
+          if (from <= oldestLoaded() + EDGE * tf) void deepen(depth + PAGE);
+        });
+      } catch { /* ignore */ }
       setStatus(summary());
     })().catch((e: unknown) => { if (!cancelled) { setError(e instanceof Error ? e.message : String(e)); setBusy(false); } });
 
@@ -322,8 +333,7 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
       <div className={`chart-status${error ? ' error' : ''}`}>
         {total > INITIAL && (
           <span className="window-nav">
-            <button className="pill-btn mono" onClick={() => void deepenRef.current(loaded + PAGE)} disabled={!canDeepen} title={`load ${fmtN(PAGE)} earlier bars`}>◀ earlier</button>
-            <button className="pill-btn mono" onClick={() => void deepenRef.current(total)} disabled={!canDeepen} title="load the whole history">all</button>
+            <button className="pill-btn mono" onClick={() => void deepenRef.current(total)} disabled={!canDeepen} title="load the whole history at once">all</button>
           </span>
         )}
         <span>{error ?? status}</span>
