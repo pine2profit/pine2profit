@@ -98,8 +98,9 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
     let cancelled = false;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let chart: any = null;
+    // one worker per script: the author's script and the trade rule run on two threads at once
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let engine: any = null;
+    let engines: any[] = [];
     const tf = TF_MS[timeframe] ?? 3600e3;
     let pal = PALETTE[currentTheme()];
     let depth = Math.min(INITIAL, total);         // bars requested from the provider
@@ -109,24 +110,23 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let handles: any[] = [];                      // the mounted scripts
 
-    /** runs the author's script and the trade rule over the loaded history and waits for both */
+    /** runs the author's script and the trade rule over the loaded history, in parallel, and waits for both */
     const runScripts = async (over: number) => {
       for (const h of handles) { try { h.remove(); } catch { /* ignore */ } }
       handles = [];
-      if (source.trim()) {
-        setStatus(`running the author's script over ${fmtN(over)} bars…`);
-        const a = await chart.runIndicator(source, { language: 'pine' });
-        if (cancelled) return;
-        if (!a.ok) setError(`author's script: ${a.error?.message ?? a.error}`);
-        else if (a.handle) handles.push(a.handle);
-      }
-      if (rule.trim()) {
-        setStatus(`running the trade rule over ${fmtN(over)} bars…`);
-        const b = await chart.runIndicator(rule, { language: 'pine' });
-        if (cancelled) return;
-        if (!b.ok) setError((e) => `${e ? e + '\n' : ''}trade rule: ${b.error?.message ?? b.error}`);
-        else if (b.handle) handles.push(b.handle);
-      }
+      if (cancelled) return;
+      const what = [source.trim() && "the author's script", rule.trim() && 'the trade rule'].filter(Boolean).join(' and ');
+      if (!what) return;
+      setStatus(`running ${what} over ${fmtN(over)} bars…`);
+      const [a, b] = await Promise.all([
+        source.trim() ? chart.runIndicator(source, { language: 'pine' }) : null,
+        rule.trim() ? chart.runIndicator(rule, { language: 'pine-rule' }) : null,
+      ]);
+      if (cancelled) return;
+      if (a && !a.ok) setError(`author's script: ${a.error?.message ?? a.error}`);
+      else if (a?.handle) handles.push(a.handle);
+      if (b && !b.ok) setError((e) => `${e ? e + '\n' : ''}trade rule: ${b.error?.message ?? b.error}`);
+      else if (b?.handle) handles.push(b.handle);
     };
 
     const oldestLoaded = () => bars[Math.max(0, total - depth)]?.time ?? Infinity;
@@ -267,8 +267,9 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
       chart = new Vela(host.current, { symbol: `local:${id}`, timeframe, bars: depth, live: false, theme, height: '100%' });
       try { chart.renderer.set('attribution', false); } catch { /* ignore */ }
       chartRef.current = chart;
-      engine = new PineWorkerEngine();
-      chart.registerEngine('pine', engine);
+      engines = [new PineWorkerEngine(), new PineWorkerEngine()];
+      chart.registerEngine('pine', engines[0]);
+      chart.registerEngine('pine-rule', engines[1]);
       chart.data.registerProvider('local', createLocalBarsProvider(id, bars, timeframe));
       await chart.ready();
       await chart.historyComplete();
@@ -291,7 +292,8 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
       unTheme();
       window.removeEventListener('resize', onResize);
       try { chart?.destroy?.(); } catch { /* ignore */ }
-      try { engine?.terminate?.(); } catch { /* ignore */ }
+      for (const e of engines) { try { e?.terminate?.(); } catch { /* ignore */ } }
+      engines = [];
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, bars, timeframe, source, rule, trades, refs, cycleStart, usable]);

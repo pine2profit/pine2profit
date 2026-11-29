@@ -23,8 +23,8 @@ src/lib/types.ts                     IndexLine (a jsonl line), IndexRow, Message
 src/components/RunsList.tsx          list: filters and sorting in the query string (?kind=&verdict=&sub=&sort=&dir=),
                                      subcategory chips from the data, VirtuosoGrid over the whole filtered set
 src/components/RunView.tsx           script page: header, verdict, rail, code, messages, chart, P&L
-src/components/ChartPanel.tsx        Vela with paged history (newest 10,000 bars first, deeper on demand), Pine in a Web Worker,
-                                     author's script, trade rule, reference marks, ChartService.goto
+src/components/ChartPanel.tsx        Vela with paged history (newest 10,000 bars first, deeper on demand); the author's script and
+                                     the trade rule run in parallel on two Pine Web Workers; reference marks, ChartService.goto
 src/lib/localBarsProvider.ts         Vela DataProvider over the candles file: ranged requests, higher timeframes aggregated for request.security
 src/components/Answers.tsx           rendered messages; clicks go to LinkService
 src/app/page.tsx                     list page
