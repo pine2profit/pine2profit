@@ -188,6 +188,9 @@ a.ref.active { outline: 2px solid var(--t1); outline-offset: 1px; }
 .chart-bar .tv:hover { background: var(--acc); color: var(--acc-ink); text-decoration: none; }
 .chart-stage { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 180px; }
 .chart-host { flex: 1 1 auto; min-height: 180px; max-height: 520px; height: 460px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--bg1); }
+/* Vela's own scrollable parts (the drawing toolbar, its panels) keep wheel and trackpad scrolling but show no scrollbar */
+.chart-host, .chart-host * { scrollbar-width: none; -ms-overflow-style: none; }
+.chart-host::-webkit-scrollbar, .chart-host *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 /* while the Pine workers compute: the candles stay visible underneath, the overlay says what is being waited for */
 .chart-busy { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 24px; text-align: center; pointer-events: none; background: color-mix(in oklab, var(--bg1) 60%, transparent); backdrop-filter: blur(1.5px); font-family: var(--mono); font-size: 12.5px; color: var(--t1); }
 .chart-busy .spinner { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--acc); animation: pm-spin .8s linear infinite; }
