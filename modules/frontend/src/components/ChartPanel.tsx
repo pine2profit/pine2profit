@@ -31,8 +31,8 @@ interface Props {
 
 /**
  * History is paged by Vela itself: the chart starts with the newest INITIAL bars and asks the local
- * provider for more only when it is needed — the view reaching the oldest loaded bar, a click on a
- * reference older than what is loaded, or the "all" button. Each deepening is `setMarket({ bars })`:
+ * provider for more only when it is needed — the view reaching the oldest loaded bar, or a click on a
+ * reference older than what is loaded. Each deepening is `setMarket({ bars })`:
  * Vela refetches the depth in chunks and the scripts run again over it, in Web Workers, so a year of
  * 5-minute candles never blocks the page and is only computed when someone actually asks to see it.
  */
@@ -90,9 +90,7 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
   const [status, setStatus] = useState('loading chart…');
   const [error, setError] = useState<string | null>(null);
   const [focus, setFocus] = useState<ChartRef | null>(null);
-  const [loaded, setLoaded] = useState(0);
   const [busy, setBusy] = useState(false);
-  const deepenRef = useRef<(depth: number) => Promise<void>>(async () => {});
 
   const total = bars.length;
 
@@ -201,7 +199,6 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
           if (!cancelled) setError(e instanceof Error ? e.message : String(e));
         }
         if (cancelled) return;
-        setLoaded(depth);
         decorate();
         if (!error) setStatus(summary());
         setBusy(false);
@@ -209,7 +206,6 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
       await loading;
       loading = null;
     };
-    deepenRef.current = deepen;
 
     const goto = async (r: ChartRef) => {
       const time = timeOf(r);
@@ -265,7 +261,6 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
       setBusy(true);
       setStatus('loading chart…');
       setError(null);
-      setLoaded(0);
       const [{ Vela }, { PineWorkerEngine }, theme] = await Promise.all([import('@luxalgo/vela'), import('@luxalgo/vela-pinets'), velaTheme(currentTheme())]);
       if (cancelled || !host.current) return;
       host.current.innerHTML = '';
@@ -279,7 +274,6 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
       await chart.ready();
       await chart.historyComplete();
       if (cancelled) return;
-      setLoaded(depth);
 
       await runScripts(depth);
       if (cancelled) return;
@@ -311,8 +305,6 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, bars, timeframe, source, rule, trades, refs, cycleStart, usable]);
 
-  const canDeepen = loaded > 0 && loaded < total && !busy;
-
   return (
     <div className="chart-panel" id="chart">
       <div className="chart-bar">
@@ -331,11 +323,6 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
         )}
       </div>
       <div className={`chart-status${error ? ' error' : ''}`}>
-        {total > INITIAL && (
-          <span className="window-nav">
-            <button className="pill-btn mono" onClick={() => void deepenRef.current(total)} disabled={!canDeepen} title="load the whole history at once">all</button>
-          </span>
-        )}
         <span>{error ?? status}</span>
       </div>
     </div>
