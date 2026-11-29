@@ -199,7 +199,7 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
         if (cancelled) return;
         setLoaded(depth);
         decorate();
-        setStatus(summary());
+        if (!error) setStatus(summary());
         setBusy(false);
       })();
       await loading;
@@ -258,6 +258,7 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
     window.addEventListener('resize', onResize);
 
     (async () => {
+      setBusy(true);
       setStatus('loading chart…');
       setError(null);
       setLoaded(0);
@@ -278,12 +279,13 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
 
       await runScripts(depth);
       if (cancelled) return;
+      setBusy(false);
 
       try { chart.marks.defineGroup({ id: 'agent', label: 'Agent references' }); } catch { /* ignore */ }
       decorate();
       try { chart.on('mark:click', ({ id: mid }: { id: string }) => { const r = refs[Number(String(mid).replace('ref-', ''))]; if (r) void goto(r); }); } catch { /* ignore */ }
       setStatus(summary());
-    })().catch((e: unknown) => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)); });
+    })().catch((e: unknown) => { if (!cancelled) { setError(e instanceof Error ? e.message : String(e)); setBusy(false); } });
 
     return () => {
       cancelled = true;
@@ -308,7 +310,15 @@ export default function ChartPanel({ id, timeframe, source, rule, bars, trades, 
           : <span className="hint">click a reference in the text — the chart jumps there</span>}
         {tvUrl && <a className="tv" href={tvUrl} target="_blank" rel="noreferrer">Open on TradingView ↗</a>}
       </div>
-      <div ref={host} className="chart-host" />
+      <div className="chart-stage">
+        <div ref={host} className="chart-host" />
+        {busy && !error && (
+          <div className="chart-busy" role="status" aria-live="polite">
+            <i className="spinner" aria-hidden="true" />
+            <span>{status}</span>
+          </div>
+        )}
+      </div>
       <div className={`chart-status${error ? ' error' : ''}`}>
         {total > INITIAL && (
           <span className="window-nav">
